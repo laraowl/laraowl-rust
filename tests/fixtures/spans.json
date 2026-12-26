@@ -1,0 +1,21 @@
+[
+  {"name":"GET /orders/{id}","kind":"server","attrs":{"http.request.method":"GET","http.route":"/orders/{id}","http.response.status_code":"200","url.full":"SECRET"},"events":[
+    {"name":"exception","attrs":{"exception.type":"InvalidOrder","exception.message":"SECRET"}},
+    {"name":"laraowl.user","attrs":{"id":"100"}},
+    {"name":"laraowl.custom","attrs":{"name":"Checkout","property.currency":"USD","property.token":"SECRET"}},
+    {"name":"laraowl.queued","attrs":{"name":"Receipt","id":"job-1","queue":"orders"}},
+    {"name":"laraowl.log","attrs":{"name":"CheckoutStarted","level":"info","message":"SECRET"}},
+    {"name":"laraowl.heartbeat","attrs":{"slug":"checkout","interval":"10"}},
+    {"name":"laraowl.depth","attrs":{"queue":"orders","count":"4"}},
+    {"name":"unknown","attrs":{"name":"SECRET"}}
+  ]},
+  {"name":"GET","kind":"client","attrs":{"http.request.method":"GET","server.address":"inventory.invalid","http.response.status_code":"200","url.full":"SECRET"}},
+  {"name":"SELECT orders","kind":"client","attrs":{"db.system.name":"sqlite","db.operation.name":"SELECT","db.collection.name":"orders","db.query.text":"SECRET"}},
+  {"name":"cache.get","kind":"client","attrs":{"cache.hit":"true","cache.key":"SECRET"}},
+  {"name":"mail.send","kind":"client","attrs":{"mail.mailer":"smtp","mail.recipients":"2","mail.subject":"SECRET"}},
+  {"name":"sms.send","kind":"client","attrs":{"channel":"sms","recipient":"SECRET"}},
+  {"name":"Receipt","kind":"consumer","attrs":{"messaging.message.id":"job-1","messaging.destination.name":"orders","attempt":"2"}},
+  {"name":"orders:check","kind":"internal","attrs":{"process.exit.code":"0"}},
+  {"name":"cleanup","kind":"internal","attrs":{"task":"cleanup"}},
+  {"name":"SECRET","kind":"internal","attrs":{"unrelated":"SECRET"}}
+]

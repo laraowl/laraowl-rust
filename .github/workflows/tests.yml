@@ -1,0 +1,16 @@
+name: Rust SDK
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --tests -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --locked --lib -- --ignored --exact tests::framework_trace
+      - run: bash tests/isolated.sh
