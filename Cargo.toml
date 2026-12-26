@@ -1,12 +1,16 @@
 [package]
 name = "laraowl"
-version = "0.1.0-alpha.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Laravel Rust observability, distributed tracing and flow monitoring for LaraOwl"
 repository = "https://github.com/laraowl/laraowl-rust"
+homepage = "https://laraowl.com"
+documentation = "https://docs.laraowl.com"
+readme = "README.md"
+keywords = ["laravel", "monitoring", "tracing", "observability"]
 license = "MIT"
-publish = false
+publish = true
 
 [build-dependencies]
 rustc_version = "0.4"
