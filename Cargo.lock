@@ -1521,6 +1521,7 @@ name = "laraowl"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "hmac",
  "http",
  "http-body",
  "httpdate",

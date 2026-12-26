@@ -105,7 +105,8 @@ pub(crate) fn capture(client: &Client, s: SpanData) {
         if !id.is_empty() && !diagnostics::sensitive(&id) {
             let mut user = scope.event("user", s.start_time);
             user["id"] = json!(id);
-            user["name"] = json!("User");
+            user["name"] = json!(a.value("user.name"));
+            user["email"] = json!(a.value("user.email"));
             e["user"] = json!(id);
             client.enqueue(user);
         }
@@ -218,7 +219,7 @@ fn capture_events(client: &Client, s: &SpanData, scope: &Scope, counts: &mut met
                 json!({"t":"exception","class":class,"message":class,"handled":true})
             }
             "laraowl.user" if !a.get("id", "").is_empty() => {
-                json!({"t":"user","id":a.get("id",""),"name":"User"})
+                json!({"t":"user","id":a.get("id",""),"name":a.value("name"),"email":a.value("email")})
             }
             "laraowl.custom" => {
                 json!({"t":"custom-event","name":a.get("name","Event"),"properties":a.properties()})

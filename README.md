@@ -39,6 +39,24 @@ For custom setup use `Client::new(Config::from_env())` and `client.install(build
 
 Stack frames can include file names and line numbers. For source excerpts, explicitly set `LARAOWL_CAPTURE_SOURCE_CODE=true` and point `LARAOWL_SOURCE_ROOT` at readable files matching the deployed build. Keep stack capture enabled. Header filtering and field redaction still apply. The payload, query and context allowlist starts empty. Set `LARAOWL_PAYLOAD_FIELDS` to approved numeric and boolean field names only.
 
+## User profiles
+
+By default, project members can see the authenticated user's ID, name and email when available. Set these options in the monitored application before sending traffic.
+
+```dotenv
+LARAOWL_CAPTURE_USER=true
+LARAOWL_CAPTURE_USER_ID=true
+LARAOWL_CAPTURE_USER_NAME=true
+LARAOWL_CAPTURE_USER_EMAIL=true
+LARAOWL_HASH_USER_ID=false
+```
+
+Set either of the first two options to `false` to omit the profile and its request references. Name and email can be disabled separately. For pseudonymous tracking, enable `LARAOWL_HASH_USER_ID` and supply a private random `LARAOWL_USER_HASH_KEY`. The SDK uses HMAC-SHA256 and omits name and email. Without a key it omits the identity entirely. Use a different key per project and the same key across services that share an identity namespace.
+
+Changes apply to future telemetry. Previously collected records remain until deleted or expired. Check custom logs and request fields separately.
+
+Laravel Rust reads the authenticated user ID from the web session. When only the user ID is available, call `laraowl::identify(&id, &name, &email)` in your authenticated handler with tracing installed. Existing `user.id`, `user.name` and `user.email` request span attributes also work.
+
 ## Inspect a request
 
 After starting the application with `laraowl::run`, visit a route. Open **Requests** in LaraOwl and select an occurrence to check its trace and related events. The SDK reports the Rust compiler version used at build time and the Laravel crate version.
@@ -60,7 +78,7 @@ Register exactly one request integration per service. The framework provider use
 | Job attempt, queued job | Consumer and publish spans. Use `laraowl.queued` if the producer emits no span. |
 | Notification | SMS or notification send span, or `laraowl.notification` with `name` and `channel` |
 | Exception | Laravel report hook or `exception` span event with `exception.type` |
-| User, log | Authenticated ID and leveled span events, or `laraowl.user` with an opaque `id`, `laraowl.log` with `level` and a static `name` |
+| User, log | Authenticated ID and leveled span events, or `laraowl.user` with `id`, optional `name` and `email`, `laraowl.log` with `level` and a static `name` |
 | Custom event | `laraowl.custom` with `name` and optional `property.*` label attributes |
 | Queue depth, heartbeat | Scheduled queue measurements or `laraowl.depth` with `queue` and `count`, `laraowl.heartbeat` with `slug` and `interval` in minutes |
 | Security audit | Scheduled project audit or explicit `owl.audit` with a complete `SecurityAudit` snapshot |
@@ -82,7 +100,7 @@ Set these variables in the monitored service before startup. The Laravel schedul
 | `LARAOWL_CAPTURE_QUERY_STRING=true`, `LARAOWL_CAPTURE_PAYLOAD=true`, `LARAOWL_CAPTURE_CONTEXT=true` | Each switch requires explicit names in `LARAOWL_PAYLOAD_FIELDS`. Only small integers and booleans are supported. Rust reads buffered JSON up to 16 KiB. Supply additional approved fields via `laraowl.payload.<field>` or `laraowl.context.<field>` server span attributes. |
 | `LARAOWL_MONITOR_QUEUES=default,orders` | Read pending, delayed and reserved counts every minute on the default connection when the driver supports sizes. |
 | `LARAOWL_AUDIT_ROOT=/srv/app` | Once an hour, hash `Cargo.toml` and `Cargo.lock`, estimate dependency counts, read debug and cookie settings and check for exposed manifest names, `.env` and `debug.log` in `public/`. Use a trusted root and one publisher per project. The check does not test directory listing over HTTP. Cloud shadow storage drops audit details. |
-| `LARAOWL_CAPTURE_USER=false` | Disable user records and request user IDs. By default use an opaque ID from the Rust web session or a supported span attribute. |
+| `LARAOWL_CAPTURE_USER=false` | Disable user records and request user IDs. By default use the authenticated ID from the Rust web session or a supported span attribute. |
 | `LARAOWL_CAPTURE_LOG_MESSAGES=true` | Send filtered event names for leveled span events. Set to false to redact log messages. |
 | `LARAOWL_CAPTURE_SQL=true` | Accept restricted query templates from sanitized `db.query.text` attributes. Set to false to report only operation and collection when the query source does not reliably parameterize SQL. |
 | `LARAOWL_SAMPLE_REQUESTS`, `LARAOWL_SAMPLE_COMMANDS`, `LARAOWL_SAMPLE_TASKS`, `LARAOWL_SAMPLE_EXCEPTIONS` | Fraction from 0 to 1, default 1. The decision for each record type uses the trace ID. Other types remain independent. |

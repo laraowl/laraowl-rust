@@ -5,6 +5,7 @@ use std::panic::Location;
 mod privacy;
 mod source;
 mod stacktrace;
+pub(crate) mod user;
 pub(crate) use privacy::{enabled, headers_enabled, prepare, sensitive};
 pub(crate) use stacktrace::capture;
 #[test]

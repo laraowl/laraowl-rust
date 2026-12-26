@@ -12,6 +12,7 @@ mod transport;
 
 pub use client::{Client, Stats};
 pub use config::Config;
+pub use diagnostics::user::identify;
 pub use laravel::{
     middleware::{exception, report_exception, traceparent},
     request::RequestDetails,

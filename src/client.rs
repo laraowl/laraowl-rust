@@ -144,7 +144,10 @@ impl Client {
     }
 
     pub(crate) fn enqueue(&self, mut event: Value) {
-        if !settings::enabled() || !metrics::sample(&event) {
+        if !settings::enabled()
+            || !metrics::sample(&event)
+            || !diagnostics::user::filter(&mut event)
+        {
             return;
         }
         diagnostics::prepare(&mut event);

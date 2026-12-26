@@ -98,6 +98,9 @@ async fn framework_trace() {
                 .with_routing(|routing, _| {
                     routing.routes(|route| {
                         route.post("/sdk/inventory/{id}", || async {
+                            if env::var_os("OWL_FRAMEWORK_RUN").is_none() {
+                                crate::identify("42", "Ada Example", "ada@example.test");
+                            }
                             laravel::cache::put(
                                 "PRIVATE",
                                 "SECRET",
@@ -128,6 +131,13 @@ async fn framework_trace() {
     if !live {
         let events = events.lock().unwrap();
         let request = events.iter().find(|e| e["t"] == "request").unwrap();
+        if dir.is_none() {
+            let profile = events.iter().find(|e| e["t"] == "user").unwrap();
+            assert_eq!(profile["id"], "42");
+            assert_eq!(request["user"], profile["id"]);
+            assert_eq!(profile["name"], "Ada Example");
+            assert_eq!(profile["email"], "ada@example.test");
+        }
         assert_eq!(request["request_size"], 4);
         assert_eq!(request["cache_events"], 1);
         assert_eq!(request["response_size"], 2);

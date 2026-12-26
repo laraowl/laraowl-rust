@@ -8,7 +8,7 @@ use std::time::Instant;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 
 pub(crate) fn users_enabled() -> bool {
-    diagnostics::enabled("LARAOWL_CAPTURE_USER")
+    diagnostics::enabled("LARAOWL_CAPTURE_USER") && diagnostics::enabled("LARAOWL_CAPTURE_USER_ID")
 }
 fn ignored(kind: &str) -> bool {
     let key = match kind {
