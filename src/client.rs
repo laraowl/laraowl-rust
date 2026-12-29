@@ -31,6 +31,7 @@ pub(crate) enum Message {
 }
 
 pub(crate) struct Inner {
+    pub(crate) inventory: std::sync::Mutex<Option<(String, std::time::Instant)>>,
     pub(crate) metrics: metrics::Metrics,
     pub(crate) exposure_key: Option<String>,
     pub(crate) security_mac: Option<SecurityMac>,
@@ -52,6 +53,7 @@ impl Client {
         if !settings::enabled() {
             let (queue, _) = mpsc::channel(1);
             return Ok(Self(Arc::new(Inner {
+                inventory: Default::default(),
                 metrics: metrics::Metrics::default(),
                 server: None,
                 exposure_key: None,
@@ -104,6 +106,7 @@ impl Client {
                 .map_err(|_| "Could not start LaraOwl worker")?;
         }
         Ok(Self(Arc::new(Inner {
+            inventory: Default::default(),
             metrics: metrics::Metrics::default(),
             server: crate::context::system::server_name(),
             exposure_key: (diagnostics::enabled("LARAOWL_DETECT_TOKEN_EXPOSURE")

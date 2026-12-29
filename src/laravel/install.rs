@@ -140,6 +140,17 @@ impl Client {
                     .name("laraowl:queue-depth")
                     .every_minute();
             }
+            let inventory = monitor.clone();
+            schedule
+                .call(move || {
+                    let client = inventory.clone();
+                    async move {
+                        client.report_dependencies();
+                        Ok(())
+                    }
+                })
+                .name("laraowl:dependencies")
+                .hourly();
             if let Ok(root) = env::var("LARAOWL_AUDIT_ROOT")
                 && !root.is_empty()
             {

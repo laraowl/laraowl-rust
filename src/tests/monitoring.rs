@@ -82,3 +82,28 @@ async fn automatic_monitoring() {
         assert!(r[k].is_u64(), "missing {k}");
     }
 }
+
+#[tokio::test]
+async fn dependency_delivery() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let out = events.clone();
+    let client = Client::with_sender(config(), move |req| {
+        let batch: Value = serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+        out.lock()
+            .unwrap()
+            .extend(batch["records"].as_array().unwrap().iter().cloned());
+        std::future::ready(reply(200))
+    })
+    .unwrap();
+    client.report_dependencies();
+    client.report_dependencies();
+    client.flush().await.unwrap();
+    let data = events.lock().unwrap();
+    assert_eq!(data.len(), 2);
+    let initial = &data[0]["payload"]["inventory_v1"];
+    assert_eq!(initial["instance"].as_str().unwrap().len(), 64);
+    assert!(!initial["items"].as_array().unwrap().is_empty());
+    let heartbeat = &data[1]["payload"]["inventory_v1"];
+    assert_eq!(initial["digest"], heartbeat["digest"]);
+    assert!(heartbeat.get("items").is_none());
+}
