@@ -11,26 +11,33 @@ use serde_json::json;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
-pub(crate) const HEADERS: [&str; 5] = [
-    "accept",
-    "content-type",
-    "content-length",
-    "accept-encoding",
-    "content-encoding",
+// Share the allowlist with the span exporter and build keys at compile time.
+macro_rules! header {
+    ($name:literal) => {
+        (
+            $name,
+            concat!("laraowl.headers.", $name),
+            concat!("laraowl.response_headers.", $name),
+        )
+    };
+}
+pub(crate) const HEADERS: [(&str, &str, &str); 5] = [
+    header!("accept"),
+    header!("content-type"),
+    header!("content-length"),
+    header!("accept-encoding"),
+    header!("content-encoding"),
 ];
 fn headers(map: &laravel::http::HeaderMap) -> Value {
     let mut h = json!({});
     if !diagnostics::headers_enabled() {
         return h;
     }
-    for name in HEADERS {
-        if settings::listed("LARAOWL_REDACT_HEADERS", name) {
-            continue;
-        }
+    for (name, _, _) in HEADERS {
         if let Some(v) = map
             .get(name)
             .and_then(|s| s.to_str().ok())
-            .filter(|s| s.len() <= 256)
+            .filter(|s| s.len() <= 256 && !settings::listed("LARAOWL_REDACT_HEADERS", name))
         {
             let value = if name == "content-type" {
                 v.split(';').next().unwrap_or("").trim()
@@ -133,10 +140,10 @@ impl Middleware for RequestDetails {
                 span.set_attribute(attr, n);
             }
         }
-        for key in ["headers", "response_headers"] {
-            for name in HEADERS {
+        for (name, incoming, outgoing) in HEADERS {
+            for (key, attr) in [("headers", incoming), ("response_headers", outgoing)] {
                 if let Some(value) = data[key][name][0].as_str() {
-                    span.set_attribute(format!("laraowl.{key}.{name}"), value.to_owned());
+                    span.set_attribute(attr, value.to_owned());
                 }
             }
         }

@@ -45,15 +45,14 @@ pub(crate) fn capture(client: &Client, s: SpanData) {
         if let Some(q) = a.value("laraowl.query") {
             settings::apply_query(&mut e, &q);
         }
-        for (key, setting) in [
-            ("context", "LARAOWL_CAPTURE_CONTEXT"),
-            ("payload", "LARAOWL_CAPTURE_PAYLOAD"),
+        for (key, prefix, setting) in [
+            ("context", "laraowl.context.", "LARAOWL_CAPTURE_CONTEXT"),
+            ("payload", "laraowl.payload.", "LARAOWL_CAPTURE_PAYLOAD"),
         ] {
             if diagnostics::enabled(setting) {
-                let prefix = format!("laraowl.{key}.");
                 for field in
                     a.0.iter()
-                        .filter(|kv| kv.key.as_str().starts_with(&prefix))
+                        .filter(|kv| kv.key.as_str().starts_with(prefix))
                         .take(16)
                 {
                     let k = &field.key.as_str()[prefix.len()..];
@@ -66,19 +65,16 @@ pub(crate) fn capture(client: &Client, s: SpanData) {
             }
         }
     }
-    for key in [
-        "bootstrap",
-        "before_middleware",
-        "action",
-        "render",
-        "after_middleware",
-        "sending",
-        "terminating",
+    for (key, attr) in [
+        ("bootstrap", "laraowl.bootstrap"),
+        ("before_middleware", "laraowl.before_middleware"),
+        ("action", "laraowl.action"),
+        ("render", "laraowl.render"),
+        ("after_middleware", "laraowl.after_middleware"),
+        ("sending", "laraowl.sending"),
+        ("terminating", "laraowl.terminating"),
     ] {
-        if let Some(value) = a
-            .value(&format!("laraowl.{key}"))
-            .and_then(|s| s.parse::<u64>().ok())
-        {
+        if let Some(value) = a.value(attr).and_then(|s| s.parse::<u64>().ok()) {
             counts.insert(key, value);
         }
     }
@@ -131,14 +127,12 @@ fn span_fields(s: &SpanData, a: &Attrs<'_>, scope: &Scope, e: &mut Value) -> Val
                 e[key] = json!(n);
             }
         }
-        for key in ["headers", "response_headers"] {
-            for name in details::HEADERS {
-                if settings::listed("LARAOWL_REDACT_HEADERS", name) {
-                    continue;
-                }
-                if let Some(value) = a
-                    .value(&format!("laraowl.{key}.{name}"))
-                    .filter(|s| s.len() <= 256 && !s.contains(['\r', '\n']))
+        for (name, incoming, outgoing) in details::HEADERS {
+            for (key, attr) in [("headers", incoming), ("response_headers", outgoing)] {
+                if let Some(value) = a.value(attr)
+                    && value.len() <= 256
+                    && !value.contains(['\r', '\n'])
+                    && !settings::listed("LARAOWL_REDACT_HEADERS", name)
                 {
                     e[key][name] = json!([value]);
                 }
@@ -148,7 +142,7 @@ fn span_fields(s: &SpanData, a: &Attrs<'_>, scope: &Scope, e: &mut Value) -> Val
             .value("http.route")
             .filter(|r| {
                 !r.is_empty()
-                    && !r.replace("?}", "}").contains('?')
+                    && (!r.contains('?') || !r.replace("?}", "}").contains('?'))
                     && !r.contains("://")
                     && !r.contains(['#', '\r', '\n'])
             })

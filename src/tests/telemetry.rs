@@ -74,3 +74,52 @@ async fn export_contract() {
         std::fs::write(PathBuf::from(dir).join("rust.json"), raw).unwrap();
     }
 }
+
+#[tokio::test]
+#[ignore = "run with explicit header redaction in tests/isolated.sh"]
+async fn header_privacy() {
+    use opentelemetry::{
+        KeyValue,
+        trace::{Span as _, SpanKind, Tracer as _, TracerProvider as _},
+    };
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let sink = output.clone();
+    let client = Client::with_sender(config(), move |req| {
+        let batch: Value = serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+        sink.lock().unwrap().push(batch["records"][0].clone());
+        std::future::ready(reply(200))
+    })
+    .unwrap();
+    let provider = client.provider();
+    let tracer = provider.tracer("header-test");
+    let mut span = tracer
+        .span_builder("GET /orders/{id?}")
+        .with_kind(SpanKind::Server)
+        .with_attributes([
+            KeyValue::new("http.request.method", "GET"),
+            KeyValue::new("http.route", "/orders/{id?}"),
+            KeyValue::new("laraowl.headers.accept", "SECRET"),
+            KeyValue::new("laraowl.headers.accept", "SECRET2"),
+            KeyValue::new("laraowl.response_headers.accept", "SECRET3"),
+            KeyValue::new("laraowl.headers.cookie", "SECRET4"),
+            KeyValue::new("laraowl.response_headers.content-type", "text/plain"),
+            KeyValue::new("laraowl.headers.content-length", "7"),
+            KeyValue::new("laraowl.headers.content-encoding", "bad\r\nSECRET"),
+            KeyValue::new("laraowl.action", 42_i64),
+        ])
+        .start(&tracer);
+    span.end();
+    provider.shutdown().unwrap();
+    client.flush().await.unwrap();
+    let records = output.lock().unwrap();
+    assert_eq!(records.len(), 1);
+    let event = &records[0];
+    assert_eq!(event["route_path"], "/orders/{id?}");
+    assert_eq!(event["action"], 42);
+    assert_eq!(event["headers"], json!({"content-length":["7"]}));
+    assert_eq!(
+        event["response_headers"],
+        json!({"content-type":["text/plain"]})
+    );
+    assert!(!event.to_string().contains("SECRET"));
+}
