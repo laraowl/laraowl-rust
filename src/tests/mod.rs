@@ -2,6 +2,7 @@ mod delivery;
 mod errors;
 mod flows;
 mod monitoring;
+mod security;
 mod telemetry;
 use crate::{
     Client, Config, FlowEvent, Stats, exception, laravel::middleware::parent, traceparent,

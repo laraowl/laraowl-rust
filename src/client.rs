@@ -1,10 +1,12 @@
 use crate::Config;
 use crate::context::release;
 use crate::diagnostics;
+use crate::security::SecurityMac;
 use crate::settings;
 use crate::telemetry::metrics;
 use crate::transport;
 use crate::transport::spool;
+use hmac::KeyInit;
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -30,6 +32,8 @@ pub(crate) enum Message {
 
 pub(crate) struct Inner {
     pub(crate) metrics: metrics::Metrics,
+    pub(crate) exposure_key: Option<String>,
+    pub(crate) security_mac: Option<SecurityMac>,
     pub(crate) server: Option<String>,
     pub(crate) service: String,
     pub(crate) environment: String,
@@ -50,6 +54,8 @@ impl Client {
             return Ok(Self(Arc::new(Inner {
                 metrics: metrics::Metrics::default(),
                 server: None,
+                exposure_key: None,
+                security_mac: None,
                 service: String::new(),
                 environment: String::new(),
                 release: Value::Null,
@@ -100,6 +106,16 @@ impl Client {
         Ok(Self(Arc::new(Inner {
             metrics: metrics::Metrics::default(),
             server: crate::context::system::server_name(),
+            exposure_key: (diagnostics::enabled("LARAOWL_DETECT_TOKEN_EXPOSURE")
+                && crate::security::capturing()
+                && config.token.len() == 56
+                && config.token.starts_with("owl_ing_"))
+            .then(|| config.token.clone()),
+            security_mac: if config.token.trim().is_empty() {
+                None
+            } else {
+                SecurityMac::new_from_slice(config.token.as_bytes()).ok()
+            },
             service: config.service,
             environment: config.environment,
             release: release::discover(config.deploy),
@@ -151,10 +167,11 @@ impl Client {
             return;
         }
         diagnostics::prepare(&mut event);
-        let Ok(raw) = serde_json::to_vec(&event) else {
+        let Ok(mut raw) = serde_json::to_vec(&event) else {
             self.0.counts.dropped.fetch_add(1, Relaxed);
             return;
         };
+        crate::security::mask_ingest_keys(&mut raw);
         let size = raw.len() as u64;
         if self.0.counts.buffered.fetch_add(size, Relaxed) + size > 16 << 20
             || size > transport::MAX_RECORD_BYTES as u64

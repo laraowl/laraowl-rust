@@ -18,4 +18,8 @@ LARAOWL_CAPTURE_USER=false LARAOWL_CAPTURE_SQL=true LARAOWL_QUEUE_RETRY=true LAR
 LARAOWL_ENABLED=false LARAOWL_CAPTURE_QUERY_STRING=true LARAOWL_CAPTURE_PAYLOAD=true \
     LARAOWL_PAYLOAD_FIELDS=quantity,page,pin,token LARAOWL_REDACT_FIELDS=PIN LARAOWL_REDACT_HEADERS=Accept \
     LARAOWL_INGEST_TIMEOUT=0.75 LARAOWL_INGEST_BUFFER=37 cargo test --locked --lib -- --ignored --exact settings::privacy_settings
+cargo test --locked --lib -- --ignored --exact tests::security::automatic_security
+LARAOWL_CAPTURE_SECURITY_EVENTS=false cargo test --locked --lib -- --ignored --exact tests::security::privacy
+LARAOWL_CAPTURE_IP=false LARAOWL_CAPTURE_USER_ID=false cargo test --locked --lib -- --ignored --exact tests::security::privacy
+LARAOWL_CAPTURE_IP=false LARAOWL_HASH_USER_ID=true cargo test --locked --lib -- --ignored --exact tests::security::privacy
 LARAOWL_REDACT_HEADERS=Accept cargo test --locked --lib -- --ignored --exact tests::telemetry::header_privacy

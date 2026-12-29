@@ -3,14 +3,13 @@ use crate::RequestDetails;
 use crate::context::Scope;
 use crate::diagnostics;
 use crate::monitoring::flow;
+use crate::security::{self, SecurityClient, SecurityEvent};
 use crate::settings;
-use crate::telemetry::metrics;
 use ::laravel::http::Middleware;
 use ::laravel::http::Next;
 use ::laravel::http::Request;
 use ::laravel::http::Response;
 use laravel::foundation::ApplicationBuilder;
-use serde_json::Value;
 use serde_json::json;
 use std::env;
 use std::sync::Arc;
@@ -21,9 +20,9 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub(crate) struct Timing(pub Instant, pub Arc<std::sync::OnceLock<Instant>>);
-struct Action;
+struct Action(Client);
 impl Middleware for Action {
-    async fn handle(&self, req: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut req: Request, next: Next) -> laravel::Result<Response> {
         let span = tracing::Span::current();
         let timing = req.extension::<Timing>().cloned();
         if let Some(clock) = &timing {
@@ -32,30 +31,62 @@ impl Middleware for Action {
                 clock.0.elapsed().as_micros() as i64,
             )
         }
-        if metrics::users_enabled()
-            && let Ok(session) = req.session()
-            && let Some(id) = session.get::<Value>("_auth.web.id")
+        let capture = security::capturing();
+        let ip = req.ip();
+        if capture {
+            req.extensions_mut().insert(SecurityClient(self.0.clone()));
+        }
+        let session = req.session().ok().cloned();
+        let before = session.as_ref().and_then(security::session_user);
+        if let Some(id) = &before
+            && !id.is_empty()
+            && id.len() <= 128
+            && !diagnostics::sensitive(id)
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
         {
-            let id = match id {
-                Value::String(s) => s,
-                Value::Number(n) => n.to_string(),
-                _ => String::new(),
-            };
-            if !id.is_empty()
-                && id.len() <= 128
-                && !diagnostics::sensitive(&id)
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
-            {
-                span.set_attribute("user.id", id);
-            }
+            span.set_attribute("user.id", id.clone());
         }
         let start = Instant::now();
         let response = next.run(req).await;
         span.set_attribute("laraowl.action", start.elapsed().as_micros() as i64);
         if let Some(clock) = timing {
             let _ = clock.1.set(Instant::now());
+        }
+        if capture
+            && let Some(key) = &self.0.0.exposure_key
+            && security::exposed(response.headers(), key)
+        {
+            self.0
+                .security(SecurityEvent::SensitiveResponse, None, Some(ip));
+        }
+        // Errors rendering TooManyAttempts are observed by the error hook.
+        // Here we only see successful handler returns, never that error path.
+        if capture
+            && response.status().as_u16() == 429
+            && response.headers().get("retry-after").is_some_and(|v| {
+                v.to_str().ok().is_some_and(|s| {
+                    s.parse::<u32>().is_ok() || httpdate::parse_http_date(s).is_ok()
+                })
+            })
+        {
+            self.0
+                .security(SecurityEvent::ApiRateLimited, None, Some(ip));
+        }
+        if capture && let Some(session) = session {
+            let after = security::session_user(&session);
+            match (before.as_deref(), after.as_deref()) {
+                (None, Some(id)) => {
+                    self.0
+                        .security(SecurityEvent::LoginSuccess, Some(id), Some(ip))
+                }
+                (Some(id), None) => {
+                    self.0
+                        .security(SecurityEvent::SessionInvalidated, Some(id), Some(ip))
+                }
+                _ => {}
+            }
         }
         Ok(response)
     }
@@ -69,20 +100,30 @@ impl Client {
         }
         let provider = self.provider();
         let errors = self.clone();
+        let security = self.clone();
+        let actions = self.clone();
         let monitor = self.clone();
         app.with_logging(move |logs, _| {
             logs.tracer_provider(provider);
         })
         .with_errors(move |hooks, _| {
             hooks.report_all(move |error| errors.report(error));
+            hooks.respond(move |response, error, request| {
+                if security::capturing()
+                    && let Some(kind) = security::error_outcome(error)
+                {
+                    security.security(kind, None, Some(request.ip()));
+                }
+                response
+            });
         })
-        .with_middleware(|m, _| {
+        .with_middleware(move |m, _| {
             m.prepend(RequestDetails);
             m.api(|group| {
-                group.append(Action);
+                group.append(Action(actions.clone()));
             });
             m.web(|group| {
-                group.append(Action);
+                group.append(Action(actions.clone()));
             });
         })
         .with_schedule(move |schedule, cfg| {

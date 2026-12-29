@@ -6,6 +6,7 @@ mod context;
 mod diagnostics;
 mod laravel;
 mod monitoring;
+mod security;
 mod settings;
 mod telemetry;
 mod transport;
@@ -19,6 +20,7 @@ pub use laravel::{
     run,
 };
 pub use monitoring::{audit::SecurityAudit, flow::FlowEvent};
+pub use security::{SecurityEvent, security_event};
 
 #[cfg(test)]
 mod tests;

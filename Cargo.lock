@@ -1527,6 +1527,7 @@ dependencies = [
  "httpdate",
  "laravel-rust",
  "libc",
+ "memchr",
  "opentelemetry",
  "opentelemetry_sdk",
  "reqwest",
