@@ -1,5 +1,7 @@
 # LaraOwl for Rust
 
+> **Upgrading to v0.2.0?** [Follow the upgrade checklist](RELEASE_NOTES.md#upgrade-from-v010). Update Community to v1.5.0 and migrate first, or confirm Cloud accepts security events and inventory. On older receivers, set both `LARAOWL_CAPTURE_SECURITY_EVENTS=false` and `LARAOWL_DEPENDENCY_MONITORING=false` before upgrading. Older servers may reject mixed batches.
+
 Trace Laravel Rust requests, queries, jobs and errors in LaraOwl. The repository is `laraowl-rust` and the crate name is `laraowl`.
 
 **Requirements** · Rust 1.99 or later · Tested with `laravel-rust` 0.3.0
@@ -19,7 +21,7 @@ The default endpoint is `https://app.laraowl.com`. For Community, staging or pri
 Run this from the application directory containing `Cargo.toml`.
 
 ```sh
-cargo add laraowl --git https://github.com/laraowl/laraowl-rust.git
+cargo add laraowl
 ```
 
 Pass the configured application builder to `laraowl::run` in place of the final `.run()` call. This wires up the provider, starts delivery and drains pending events at shutdown. The application still runs if monitoring cannot be configured.
@@ -39,6 +41,14 @@ For custom setup use `Client::new(Config::from_env())` and `client.install(build
 
 Stack frames can include file names and line numbers. For source excerpts, explicitly set `LARAOWL_CAPTURE_SOURCE_CODE=true` and point `LARAOWL_SOURCE_ROOT` at readable files matching the deployed build. Keep stack capture enabled. Header filtering and field redaction still apply. The payload, query and context allowlist starts empty. Set `LARAOWL_PAYLOAD_FIELDS` to approved numeric and boolean field names only.
 
+## Activity privacy
+
+Set these options in the monitored service. Each defaults to `true`. Set
+`LARAOWL_CAPTURE_CACHE_KEYS=false` to hide cache keys, `LARAOWL_CAPTURE_SERVER=false`
+to omit server names or `LARAOWL_CAPTURE_EXECUTION_IDS=false` to omit worker and
+execution identifiers. Sensitive cache keys stay redacted. Use
+`LARAOWL_CAPTURE_SQL=false` to omit SQL text. Trace and span IDs still link events.
+
 ## User profiles
 
 By default, project members can see the authenticated user's ID, name and email when available. Set these options in the monitored application before sending traffic.
@@ -56,6 +66,54 @@ Set either of the first two options to `false` to omit the profile and its reque
 Changes apply to future telemetry. Previously collected records remain until deleted or expired. Check custom logs and request fields separately.
 
 Laravel Rust reads the authenticated user ID from the web session. When only the user ID is available, call `laraowl::identify(&id, &name, &email)` in your authenticated handler with tracing installed. Existing `user.id`, `user.name` and `user.email` request span attributes also work.
+
+## Dependency monitoring
+
+The Laravel Rust integration schedules `laraowl:dependencies` hourly. Keep the scheduler running. With a standalone client, call `client.report_dependencies()` periodically outside request handling. The default report includes the compiler used to build the SDK, the framework and the SDK version.
+
+### Optional Cargo inventory
+
+For more coverage, use Python 3 and `scripts/inventory.py` from the matching LaraOwl Rust SDK checkout. Run the following in Bash in the application directory. Set `SDK_DIR` to the SDK checkout. Select the application's manifest in a workspace and use the target and feature flags of your deployed build.
+
+```bash
+set -euo pipefail
+: "${SDK_DIR:?Set SDK_DIR to the LaraOwl Rust SDK checkout}"
+target="${TARGET:-$(rustc -vV | awk '/^host:/ {print $2}')}"
+cargo metadata --locked --manifest-path Cargo.toml --format-version 1 --filter-platform "$target" \
+  | python3 "$SDK_DIR/scripts/inventory.py" > laraowl-inventory.json.tmp
+mv laraowl-inventory.json.tmp laraowl-inventory.json
+```
+
+The helper walks normal dependency edges from the selected root and emits crates.io package names, versions and direct or transitive labels. It excludes path, Git and other registry sources from the output. This describes resolved dependencies, which may differ from linked code.
+
+Deploy the generated JSON alongside the matching binary and set `LARAOWL_CARGO_INVENTORY` to its absolute path in the running service. The SDK reads up to 200,000 bytes and at most 998 extra entries. Avoid manually adding private package names. Inspect the selected instance in Insights after deployment.
+
+| Application setting | Default | Effect |
+| --- | --- | --- |
+| `LARAOWL_DEPENDENCY_MONITORING` | `true` | Send scheduled inventory reports |
+| `LARAOWL_CAPTURE_RUNTIME_VERSIONS` | `true` | Include runtime versions in the inventory |
+| `LARAOWL_CAPTURE_DEPENDENCIES` | `true` | Include supported package versions |
+| `LARAOWL_INSTANCE_ID` | Automatic | Override the identity of this reporting instance |
+
+Leave `LARAOWL_INSTANCE_ID` unset to use the server name configured by `LARAOWL_SERVER_NAME`, then the hostname when available. For changing hostnames, assign a stable, distinct value to each concurrent replica of the same service, such as `web-01` and `web-02`. The inventory sends a SHA-256 digest of the identifier. Avoid secrets and customer data in this value.
+
+An unchanged inventory can send a heartbeat instead of the package list for up to 24 hours. Check **Insights → Dependencies** after the first scheduled report. The receiving server matches reported versions against its local advisory feeds. Missing coverage cannot establish that an application is free of vulnerabilities.
+
+## Security events
+
+`laraowl::run` and `Client::install` observe Laravel Rust web session sign-in and sign-out transitions, the standard credential rejection returned by `Auth::attempt` for email, username or login, and typed `TooManyAttempts` errors. The adapter also recognizes the default Laravel 403 policy denial and returned 429 responses with a valid Retry-After delay or HTTP date. Custom denial messages require explicit reporting. Reading an existing session, ordinary validation errors and HTTP status codes alone emit no security events.
+
+Use the typed API for custom authentication, localized errors, or decisions known only to your application. For example, call this once when a second factor has actually failed.
+
+```rust
+laraowl::security_event(&request, laraowl::SecurityEvent::MfaFailed, Some(account_id));
+```
+
+Outside a request, use `client.security(kind, account_id, ip)`. Pass `None` for unknown account IDs and untrusted IPs. Never pass a submitted login, credentials or session IDs.
+
+Security events contain a fixed outcome name and trace metadata. A known account ID becomes a keyed pseudonym scoped to the ingestion token. Token rotation changes the pseudonym. Disable it with `LARAOWL_CAPTURE_USER_ID=false` or `LARAOWL_CAPTURE_USER=false`. Set `LARAOWL_CAPTURE_IP=false` to omit the client address. Set `LARAOWL_CAPTURE_SECURITY_EVENTS=false` to disable automatic and manual security events. These settings are independent of project security audits.
+
+Set `LARAOWL_DETECT_TOKEN_EXPOSURE=true` to check for your project's exact `owl_ing_` key in response headers at the framework hook. This optional check skips Set-Cookie and stops after 16 KiB of header values. It emits `response.sensitive_data` without copying the matching header or reading the response body. It does not inspect files or detect arbitrary secrets. Leave it off for endpoints that intentionally return an ingestion key.
 
 ## Inspect a request
 
@@ -85,7 +143,7 @@ Register exactly one request integration per service. The framework provider use
 
 Add explicit events on a sampled OpenTelemetry span. Use `opentelemetry::Context::current().span().add_event("laraowl.custom", vec![opentelemetry::KeyValue::new("name", "InventoryChecked")])` with the `TraceContextExt` trait. For `laraowl.queued`, supply `name`, `id` and `queue`. The [shared fixtures](tests/fixtures/spans.json) list supported attributes.
 
-Use static labels with ASCII letters, digits and `._:-`. Keep labels free of secrets and personal data. The projection excludes bindings, cache keys, unapproved query parameters and recipient addresses. Review the capture options before enabling them.
+Use static labels with ASCII letters, digits and `._:-`. Keep labels free of secrets and personal data. The projection excludes bindings, sensitive cache keys, unapproved query parameters and recipient addresses. Review the capture options before enabling them.
 
 ## Configuration reference
 
