@@ -21,25 +21,15 @@ impl Attrs<'_> {
             let Some(key) = kv.key.as_str().strip_prefix("property.") else {
                 continue;
             };
-            let normalized = key.to_ascii_lowercase().replace(['_', '-'], "");
-            if settings::listed("LARAOWL_REDACT_FIELDS", key)
-                || key.len() > 64
+            if key.len() > 64
                 || label(key, "").is_empty()
-                || [
-                    "password",
-                    "token",
-                    "secret",
-                    "authorization",
-                    "cookie",
-                    "apikey",
-                ]
-                .iter()
-                .any(|k| normalized.contains(k))
+                || crate::diagnostics::sensitive(key)
+                || settings::listed("LARAOWL_REDACT_FIELDS", key)
             {
                 continue;
             }
             let value = label(&kv.value.to_string(), "");
-            if !value.is_empty() {
+            if !value.is_empty() && !crate::diagnostics::sensitive(&value) {
                 props[key] = json!(value);
             }
         }

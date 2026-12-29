@@ -5,9 +5,13 @@ unset OWL_RUN_STAGING OWL_TEST_ORIGIN OWL_TEST_KEY OWL_ISSUE_FIXTURE OWL_FRAMEWO
 for option in ${!LARAOWL_@}; do
     unset "$option"
 done
+LARAOWL_CAPTURE_CACHE_KEYS=true cargo test --locked --lib -- --ignored --exact tests::framework_trace
+LARAOWL_CAPTURE_CACHE_KEYS=false cargo test --locked --lib -- --ignored --exact tests::framework_trace
+LARAOWL_REDACT_FIELDS=cache.key cargo test --locked --lib -- --ignored --exact tests::framework_trace
+LARAOWL_CAPTURE_USER_EMAIL=false cargo test --locked --lib -- --ignored --exact diagnostics::user::tests::restricted_profile
 cargo test --locked --lib -- --ignored --exact tests::errors::framework_error
 LARAOWL_MONITOR_QUEUES=orders cargo test --locked --lib -- --ignored --exact tests::monitoring::automatic_monitoring
-LARAOWL_CAPTURE_HEADERS=false LARAOWL_CAPTURE_PAYLOAD=true LARAOWL_PAYLOAD_FIELDS=quantity,password \
+LARAOWL_CAPTURE_HEADERS=false LARAOWL_CAPTURE_PAYLOAD=true LARAOWL_PAYLOAD_FIELDS=quantity,password,otp,cvv,cvc,pin,mfa_code,card_number \
     cargo test --locked --lib -- --ignored --exact diagnostics::privacy_before_export
 LARAOWL_CAPTURE_USER=false LARAOWL_CAPTURE_SQL=true LARAOWL_QUEUE_RETRY=true LARAOWL_IGNORE_QUERIES=true \
     LARAOWL_SAMPLE_REQUESTS=0 LARAOWL_KEEP_HTTP_ERRORS=true cargo test --locked --lib -- --ignored --exact tests::monitoring::parity_settings

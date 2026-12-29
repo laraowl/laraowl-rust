@@ -66,6 +66,9 @@ async fn export_contract() {
     assert_eq!(data.len(), 17);
     assert_eq!(client.stats().dropped, 0);
     let raw = serde_json::to_string(&*data).unwrap();
+    assert!(raw.contains("catalog:42"));
+    let custom = data.iter().find(|r| r["t"] == "custom-event").unwrap();
+    assert_eq!(custom["properties"], json!({"currency":"USD"}));
     assert!(!raw.contains("SECRET"));
     if let Some(dir) = env::var_os("OWL_CONTRACT_RUN") {
         std::fs::write(PathBuf::from(dir).join("rust.json"), raw).unwrap();

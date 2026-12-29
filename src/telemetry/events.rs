@@ -168,7 +168,7 @@ fn span_fields(s: &SpanData, a: &Attrs<'_>, scope: &Scope, e: &mut Value) -> Val
             (_, _, "forget") => "delete",
             _ => op,
         };
-        json!({"t":"cache-event","store":a.get("cache.store","default"),"key":"[redacted]","type":label(action,"operation")})
+        json!({"t":"cache-event","store":a.get("cache.store","default"),"key":a.get("cache.key","[redacted]"),"type":label(action,"operation")})
     } else if a.value("db.system.name").is_some() {
         let sql = format!(
             "{} {}",

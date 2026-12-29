@@ -101,8 +101,9 @@ async fn framework_trace() {
                             if env::var_os("OWL_FRAMEWORK_RUN").is_none() {
                                 crate::identify("42", "Ada Example", "ada@example.test");
                             }
+                            // Keep the public cache label distinct from the secret path and body markers.
                             laravel::cache::put(
-                                "PRIVATE",
+                                "inventory:stock",
                                 "SECRET",
                                 std::time::Duration::from_secs(60),
                             )
@@ -152,11 +153,16 @@ async fn framework_trace() {
         assert_eq!(request["route_path"], "/sdk/inventory/{id}");
         assert_eq!(request["trace_id"], &upstream[3..35]);
         assert_eq!(request["parent_span"], &upstream[36..52]);
-        assert!(
-            events
-                .iter()
-                .any(|e| e["t"] == "cache-event" && e["parent_span"] == request["span"])
-        );
+        let cache = events.iter().find(|e| e["t"] == "cache-event").unwrap();
+        assert_eq!(cache["parent_span"], request["span"]);
+        let expected = if env::var("LARAOWL_CAPTURE_CACHE_KEYS").as_deref() == Ok("false")
+            || env::var("LARAOWL_REDACT_FIELDS").as_deref() == Ok("cache.key")
+        {
+            "[redacted]"
+        } else {
+            "inventory:stock"
+        };
+        assert_eq!(cache["key"], expected);
         let data = serde_json::to_string(&*events).unwrap();
         assert!(!data.contains("PRIVATE") && !data.contains("SECRET"));
         if let Some(dir) = dir {

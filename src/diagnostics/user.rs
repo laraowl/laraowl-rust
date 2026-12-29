@@ -22,6 +22,12 @@ pub fn identify(id: &str, name: &str, email: &str) {
     }
 }
 
+pub(crate) fn can_identify() -> bool {
+    crate::telemetry::metrics::users_enabled()
+        && (!enabled("LARAOWL_HASH_USER_ID")
+            || env::var("LARAOWL_USER_HASH_KEY").is_ok_and(|v| !v.trim().is_empty()))
+}
+
 pub(crate) fn filter(e: &mut Value) -> bool {
     let profile = e["t"] == "user";
     let field = if profile { "id" } else { "user" };
@@ -29,19 +35,15 @@ pub(crate) fn filter(e: &mut Value) -> bool {
         return true;
     }
     let id = e[field].as_str().unwrap_or_default();
-    let hash = enabled("LARAOWL_HASH_USER_ID");
-    let key = env::var("LARAOWL_USER_HASH_KEY").unwrap_or_default();
-    if id.is_empty()
-        || !enabled("LARAOWL_CAPTURE_USER")
-        || !enabled("LARAOWL_CAPTURE_USER_ID")
-        || (hash && key.trim().is_empty())
-    {
+    if id.is_empty() || !can_identify() {
         if let Some(map) = e.as_object_mut() {
             map.remove(field);
         }
         return !profile;
     }
+    let hash = enabled("LARAOWL_HASH_USER_ID");
     if hash {
+        let key = env::var("LARAOWL_USER_HASH_KEY").unwrap_or_default();
         let mut mac =
             Hmac::<Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts keys of any size");
         mac.update(id.as_bytes());
