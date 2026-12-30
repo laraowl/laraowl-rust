@@ -97,6 +97,8 @@ Deploy the generated JSON alongside the matching binary and set `LARAOWL_CARGO_I
 
 Leave `LARAOWL_INSTANCE_ID` unset to use the server name configured by `LARAOWL_SERVER_NAME`, then the hostname when available. For changing hostnames, assign a stable, distinct value to each concurrent replica of the same service, such as `web-01` and `web-02`. The inventory sends a SHA-256 digest of the identifier. Avoid secrets and customer data in this value.
 
+The Cargo inventory helper selects public crates.io dependencies for your build target. The SDK now counts excluded and malformed entries, and skips invalid versions without losing the rest of the inventory. Use `LARAOWL_EXCLUDE_PACKAGES` for comma-separated exact package names to omit, including built-in packages. Runtime and framework reporting are configured separately. Issue and notification thresholds are managed on the v1.5.0 receiver.
+
 An unchanged inventory can send a heartbeat instead of the package list for up to 24 hours. Check **Insights → Dependencies** after the first scheduled report. The receiving server matches reported versions against its local advisory feeds. Missing coverage cannot establish that an application is free of vulnerabilities.
 
 ## Security events

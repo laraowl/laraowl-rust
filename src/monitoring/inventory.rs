@@ -17,6 +17,12 @@ fn enabled(key: &str) -> bool {
 }
 
 fn inventory() -> Value {
+    inventory_excluding(&env::var("LARAOWL_EXCLUDE_PACKAGES").unwrap_or_default())
+}
+
+fn inventory_excluding(excludes: &str) -> Value {
+    let excluded = |name: &str| excludes.split(',').any(|s| s.trim() == name);
+    let mut omitted = 0;
     let mut items = vec![];
     let mut source = "runtime";
     if enabled("LARAOWL_CAPTURE_RUNTIME_VERSIONS") {
@@ -24,7 +30,11 @@ fn inventory() -> Value {
         items.push(json!(["laravel-rust", laravel::VERSION, "framework"]));
     }
     if enabled("LARAOWL_CAPTURE_DEPENDENCIES") {
-        items.push(json!(["laraowl", env!("CARGO_PKG_VERSION"), "linked"]));
+        if excluded("laraowl") {
+            omitted += 1;
+        } else {
+            items.push(json!(["laraowl", env!("CARGO_PKG_VERSION"), "linked"]));
+        }
         if let Some(input) = env::var_os("LARAOWL_CARGO_INVENTORY").and_then(|p| {
             use std::io::Read;
             let mut buf = Vec::new();
@@ -39,8 +49,12 @@ fn inventory() -> Value {
             serde_json::from_slice::<Vec<[String; 3]>>(&buf).ok()
         }) {
             source = "cargo";
-            for [name, version, kind] in input.into_iter().take(998) {
-                if name != "laraowl"
+            for [name, version, kind] in input {
+                if !excluded(&name)
+                    && items.len() < 1000
+                    && !name.is_empty()
+                    && version.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                    && name != "laraowl"
                     && name != "laravel-rust"
                     && name.len() <= 100
                     && version.len() <= 64
@@ -53,11 +67,13 @@ fn inventory() -> Value {
                     && matches!(kind.as_str(), "direct" | "transitive")
                 {
                     items.push(json!([name, version, kind]));
+                } else {
+                    omitted += 1;
                 }
             }
         }
     }
-    json!({"ecosystem":"crates.io","source":source,"items":items})
+    json!({"ecosystem":"crates.io","source":source,"items":items,"omitted":omitted})
 }
 
 impl Client {
@@ -103,4 +119,17 @@ fn runtime_inventory() {
     let data = inventory();
     assert_eq!(data["ecosystem"], "crates.io");
     assert!(!data.to_string().contains("file://"));
+}
+
+#[test]
+fn exclusions_override_sdk_inventory() {
+    let data = inventory_excluding("other, laraowl");
+    assert!(
+        data["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i[0] != "laraowl")
+    );
+    assert_eq!(data["omitted"], 1);
 }

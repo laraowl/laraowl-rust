@@ -1,5 +1,7 @@
 # LaraOwl Rust SDK v0.2.0
 
+The Cargo inventory helper selects public crates.io dependencies for your build target. The SDK now counts excluded and malformed entries, and skips invalid versions without losing the rest of the inventory. Use `LARAOWL_EXCLUDE_PACKAGES` for comma-separated exact package names to omit, including built-in packages. Runtime and framework reporting are configured separately. Issue and notification thresholds are managed on the v1.5.0 receiver.
+
 ## What changed
 
 - The Laravel Rust adapter observes session transitions, standard credential rejection, typed throttling, default policy denials and eligible 429 responses. Use `laraowl::security_event` or `Client::security` for confirmed custom outcomes.
